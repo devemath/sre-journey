@@ -1,0 +1,70 @@
+name: Database CI Pipeline
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  database-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+
+        env:
+          POSTGRES_USER: dbadmin
+          POSTGRES_PASSWORD: labpassword
+          POSTGRES_DB: platformdb
+
+        ports:
+          - 5432:5432
+
+        options: >-
+          --health-cmd="pg_isready -U dbadmin -d platformdb"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: dbadmin
+      PGPASSWORD: labpassword
+      PGDATABASE: platformdb
+
+    steps:
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Database connectivity check
+        run: psql -c "SELECT version();"
+
+      - name: Create database table
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "
+          CREATE TABLE employees (
+            emp_id INT PRIMARY KEY,
+            emp_name VARCHAR(100),
+            department VARCHAR(50)
+          );"
+
+      - name: Insert test data
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "
+          INSERT INTO employees
+          VALUES (1, 'Devish', 'Engineering');"
+
+      - name: Validate data
+        run: |
+          psql -c "SELECT * FROM employees;"
+          count=$(psql -Atc "SELECT COUNT(*) FROM employees;")
+          test "$count" = "1"
+
+      - name: Database size check
+        run: |
+          psql -c "SELECT pg_size_pretty(
+          pg_database_size(current_database()));"
